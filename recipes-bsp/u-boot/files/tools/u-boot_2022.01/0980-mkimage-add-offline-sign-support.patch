@@ -1,6 +1,16 @@
+mkimage: add offline sign support (u-boot v2022.01)
+
+Backport of the OpenWrt tools/mkimage 980-mkimage-add-offline-sign-support
+patch (u-boot v2025.10) to v2022.01 + 0001-0005. Offline signing is
+triggered per configuration signature node by a "sign-offline;" property
+in the ITS (the property is removed before the FIT is written), instead
+of "-o <algo>,offline" on the command line.
+
+diff --git a/tools/Makefile b/tools/Makefile
+index 1763f44c..fe92bd9f 100644
 --- a/tools/Makefile
 +++ b/tools/Makefile
-@@ -89,6 +89,8 @@ RSA_OBJS-$(CONFIG_TOOLS_LIBCRYPTO) := $(
+@@ -89,6 +89,8 @@ RSA_OBJS-$(CONFIG_TOOLS_LIBCRYPTO) := $(addprefix lib/rsa/, \
  					rsa-sign.o rsa-verify.o \
  					rsa-mod-exp.o)
  
@@ -17,6 +27,53 @@
  			$(AES_OBJS-y)
  
  dumpimage-objs := $(dumpimage-mkimage-objs) dumpimage.o
+diff --git a/tools/image-host.c b/tools/image-host.c
+index 08e4ef8b..8fea0572 100644
+--- a/tools/image-host.c
++++ b/tools/image-host.c
+@@ -937,12 +937,21 @@ static int fit_config_process_sig(const char *keydir, const char *keyfile,
+ 	struct image_sign_info info;
+ 	const char *node_name;
+ 	struct image_region *region;
++	bool offline = false;
++	char buf[64] = { 0 };
+ 	char *region_prop;
+ 	int region_proplen;
+ 	int region_count;
+ 	uint8_t *value;
+ 	uint value_len;
+ 	int ret;
++	int len;
++
++	if (fdt_getprop(fit, noffset, "sign-offline", NULL) != NULL) {
++		offline = true;
++		if (fdt_delprop(fit, noffset, "sign-offline"))
++			return -1;
++	}
+ 
+ 	node_name = fit_get_name(fit, noffset, NULL);
+ 	if (fit_config_get_data(fit, conf_noffset, noffset, &region,
+@@ -954,6 +963,18 @@ static int fit_config_process_sig(const char *keydir, const char *keyfile,
+ 				algo_name))
+ 		return -1;
+ 
++	if (offline) {
++		len = snprintf(buf, sizeof(buf), "%s,offline", info.name);
++		if (len < 0 || len >= sizeof(buf))
++			return -1;
++
++		info.crypto = image_get_crypto_algo(buf);
++		if (!info.crypto) {
++			fprintf(stderr, "Unsupported offline algorithm (%s)\n", buf);
++			return -1;
++		}
++	}
++
+ 	ret = info.crypto->sign(&info, region, region_count, &value,
+ 				&value_len);
+ 	free(region);
+diff --git a/tools/image-sig-host.c b/tools/image-sig-host.c
+index d0133aec..9c6dc221 100644
 --- a/tools/image-sig-host.c
 +++ b/tools/image-sig-host.c
 @@ -11,6 +11,7 @@
@@ -55,6 +112,9 @@
  };
  
  struct padding_algo padding_algos[] = {
+diff --git a/tools/signoffline.c b/tools/signoffline.c
+new file mode 100644
+index 00000000..20bd922b
 --- /dev/null
 +++ b/tools/signoffline.c
 @@ -0,0 +1,292 @@
@@ -350,6 +410,9 @@
 +
 +	return ret;
 +}
+diff --git a/tools/signoffline.h b/tools/signoffline.h
+new file mode 100644
+index 00000000..50d188ee
 --- /dev/null
 +++ b/tools/signoffline.h
 @@ -0,0 +1,18 @@
@@ -371,14 +434,3 @@
 +		   uint8_t *sig, uint sig_len);
 +
 +#endif /* SIGNOFFLINE_H_ */
---- a/tools/image-host.c
-+++ b/tools/image-host.c
-@@ -150,7 +150,7 @@ static int fit_image_write_sig(void *fit
- 					  strdata, sizeof(strdata));
- 		}
- 	}
--	if (algo_name && !ret)
-+	if (algo_name && !strstr(algo_name, ",offline") && !ret)
- 		ret = fdt_setprop_string(fit, noffset, "algo", algo_name);
- 
- 	return ret;
