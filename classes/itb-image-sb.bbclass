@@ -8,6 +8,7 @@
 
 inherit kernel-uboot kernel-artifact-names uboot-sign_backport 
 inherit mtk_key_derive
+inherit itb-image-common
 
 python __anonymous () {
     d.appendVarFlag('do_gen_sb_dtb', 'depends', ' rdk-generic-broadband-image:do_hash_rootfs')
@@ -250,12 +251,18 @@ EOF
 
 		sign_line="$sign_line;"
 
+		sign_offline_line=""
+		if [ "x${OFFLINE_SIGN_ENABLE}" = "x1" ] ; then
+			sign_offline_line="sign-offline;"
+		fi
+
 		cat << EOF >> $its_file
                         signature-1 {
                                 algo = "$conf_csum,$conf_sign_algo";
                                 key-name-hint = "$conf_sign_keyname";
                                 padding = "$conf_padding_algo";
                                 $sign_line
+                                $sign_offline_line
                         };
 EOF
 	fi
@@ -280,7 +287,6 @@ fitimage_assemble_itb() {
 	rootfscount=$4
 	setupcount=""
 	bootscr_id=""
-	offline_flag=""
 	rm -f $1 arch/${ARCH}/boot/$2
 
 	if [ -n "${UBOOT_SIGN_IMG_KEYNAME}" -a "${UBOOT_SIGN_KEYNAME}" = "${UBOOT_SIGN_IMG_KEYNAME}" ]; then
@@ -464,6 +470,14 @@ fitimage_assemble_itb() {
 	# Step 8: Assemble and sign the image and add public key to U-Boot dtb
 	#
 	if [ "x${UBOOT_SIGN_ENABLE}" = "x1" ] ; then
+		if [ "x${OFFLINE_SIGN_ENABLE}" != "x1" ]; then
+			for ext in key crt; do
+				if [ ! -e "${UBOOT_SIGN_KEYDIR}/${UBOOT_SIGN_KEYNAME}.$ext" ]; then
+					bbfatal "Secure boot signing key ${UBOOT_SIGN_KEYDIR}/${UBOOT_SIGN_KEYNAME}.$ext not found"
+				fi
+			done
+		fi
+
 		add_key_to_u_boot=""
 		if [ -n "${UBOOT_DTB_BINARY}" ]; then
 			# The u-boot.dtb is a symlink to UBOOT_DTB_IMAGE, so we need copy
@@ -472,15 +486,10 @@ fitimage_assemble_itb() {
 			add_key_to_u_boot="-K ${B}/${UBOOT_DTB_BINARY}"
 		fi
 
-		if [ "x${OFFLINE_SIGN_ENABLE}" = "x1" ] ; then
-			offline_flag=",offline"
-		fi
-
 		${UBOOT_MKIMAGE_SIGN} \
 			${@'-D "${UBOOT_MKIMAGE_DTCOPTS}"' if len('${UBOOT_MKIMAGE_DTCOPTS}') else ''} \
 			-E -B 0x1000 \
 			-f $1 \
-			-o "${FIT_HASH_ALG},${FIT_SIGN_ALG}${offline_flag}" \
 			-k "${UBOOT_SIGN_KEYDIR}" \
 			$add_key_to_u_boot \
 			-r arch/${ARCH}/boot/$2 \
@@ -740,4 +749,4 @@ python do_fit_image_filogic_secure_boot_deploy () {
 
 addtask fit_image_filogic_secure_boot_deploy before do_deploy after do_assemble_filogic_secure_boot_fitimage
 
-DEPENDS += "fdt-patch-dm-verify-native ar-tool-native"
+DEPENDS += "fdt-patch-dm-verify-native ar-tool-native dtc-native u-boot-tools-native"

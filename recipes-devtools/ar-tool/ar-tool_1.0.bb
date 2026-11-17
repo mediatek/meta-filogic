@@ -13,7 +13,7 @@ SRC_URI = " \
     file://src;subdir=git \
     "
 
-S = "${WORKDIR}/git/src"
+S = "${UNPACKDIR}/git/src"
 
 inherit native
 
