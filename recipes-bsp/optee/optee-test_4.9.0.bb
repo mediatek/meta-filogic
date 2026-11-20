@@ -21,11 +21,9 @@ LIC_FILES_CHKSUM = "file://LICENSE.md;md5=a8fa504109e4cd7ea575bc49ea4be560 \
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files/optee-test:"
 
-SRC_URI = "git://github.com/OP-TEE/optee_test.git;protocol=https;branch=master"
+SRC_URI = "git://github.com/OP-TEE/optee_test.git;protocol=https;branch=master;destsuffix=${BP}"
 
 SRCREV = "b27648ea8472cceceb8dda368a965c709066f7aa"
-
-S = "${WORKDIR}/git"
 
 TA_DEV_KIT_DIR = "${STAGING_DIR_HOST}${libdir}/export-ta_arm64"
 

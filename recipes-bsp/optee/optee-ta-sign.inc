@@ -3,8 +3,8 @@
 # Copyright (C) 2026 MediaTek Inc.
 #
 
-OPTEE_KEYDIR ?= "${SECURE_BOOT_KEYDIR_secureboot}"
-TA_SIGN_KEYNAME ?= "default.pem"
+OPTEE_KEYDIR ?= "${SECURE_BOOT_KEYDIR}"
+TA_SIGN_KEYNAME ?= "default_ta.pem"
 
 TA_SIGN_KEY = "${OPTEE_KEYDIR}/${TA_SIGN_KEYNAME}"
 TA_PUBLIC_KEY = "${OPTEE_KEYDIR}/${TA_SIGN_KEYNAME}"

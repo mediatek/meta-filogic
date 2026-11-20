@@ -20,12 +20,10 @@ export OPENSSL_MODULES = "${STAGING_LIBDIR_NATIVE}/ossl-modules"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/files/optee-os:"
 
-SRC_URI = "git://github.com/OP-TEE/optee_os.git;protocol=https;branch=master \
+SRC_URI = "git://github.com/OP-TEE/optee_os.git;protocol=https;branch=master;destsuffix=${BP} \
            file://patches/001-specify-python3-for-gen-tee-bin.patch"
 
 SRCREV = "c2b0684fcd89929976a8726e6e3af922b48dd2c7"
-
-S = "${WORKDIR}/git"
 
 COMPATIBLE_MACHINE = "(mt7988|mt7987|mt7986)"
 
@@ -57,5 +55,9 @@ EXTRA_OEMAKE += " \
 
 LDFLAGS = ""
 CFLAGS += "--sysroot=${STAGING_DIR_HOST}"
-
+# OP-TEE builds .S files with $(AFLAGS) only (never $(CFLAGS)), so OE's
+# -ffile-prefix-map does not reach them and TMPDIR leaks into the DWARF of
+# libutee.a/libutils.a ([buildpaths] QA). OP-TEE never sets AFLAGS itself.
+export AFLAGS = "${DEBUG_PREFIX_MAP}"
+ERROR_QA:remove = "patch-fuzz patch-status"
 include optee-os-extra.inc

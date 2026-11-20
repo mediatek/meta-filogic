@@ -14,11 +14,9 @@ inherit systemd cmake pkgconfig
 
 DEPENDS += "util-linux"
 
-SRC_URI = "git://github.com/OP-TEE/optee_client.git;protocol=https;branch=master"
+SRC_URI = "git://github.com/OP-TEE/optee_client.git;protocol=https;branch=master;destsuffix=${BP}"
 
 SRCREV = "9f5e90918093c1d1cd264d8149081b64ab7ba672"
-
-S = "${WORKDIR}/git"
 
 EXTRA_OECMAKE = " \
 	-DCFG_TEE_CLIENT_LOG_LEVEL=1 \

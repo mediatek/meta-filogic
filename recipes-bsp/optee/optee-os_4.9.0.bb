@@ -24,3 +24,7 @@ do_deploy() {
     install -d ${DEPLOYDIR}
     install -m 644 ${S}/out/arm-plat-mediatek/core/tee.bin ${DEPLOYDIR}/tee.bin
 }
+
+addtask deploy after do_compile before do_build
+
+ALLOW_EMPTY:${PN} = "1"

@@ -16,8 +16,6 @@ include optee-ta-encrypt.inc
 
 DEPENDS = "optee-client optee-os-tadevkit python3-cryptography-native openssl"
 
-S = "${WORKDIR}/git"
-
 TA_DEV_KIT_DIR = "${STAGING_DIR_HOST}${libdir}/export-ta_arm64"
 
 LDFLAGS = ""

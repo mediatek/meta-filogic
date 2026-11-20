@@ -34,3 +34,4 @@ FILES:${PN}-earlyta = "/usr/lib/early/tadevkit"
 
 INSANE_SKIP:${PN}-dev = "staticdev"
 ERROR_QA:remove = "already-stripped"
+ALLOW_EMPTY:${PN} = "1"
