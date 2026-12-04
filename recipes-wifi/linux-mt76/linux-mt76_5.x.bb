@@ -13,6 +13,7 @@ SRC_URI = " \
     "
 SRC_URI:append = " \
     file://COPYING;subdir=${BP} \
+    file://mt7999_eeprom_bpi.bin \
     "
 SRCREV = "${AUTOREV}"
 DEPENDS += "virtual/kernel"
@@ -80,6 +81,10 @@ do_install:append () {
     install -m 644 ${UNPACKDIR}/${BPN}-${PV}/firmware/mt7999/* ${D}${base_libdir}/firmware/mediatek/mt7999
 }
 
+do_install:append:bpi4 () {
+    rm ${D}${base_libdir}/firmware/mediatek/mt7999/mt7999_eeprom.bin
+    install -m 644 ${UNPACKDIR}/mt7999_eeprom_bpi.bin ${D}${base_libdir}/firmware/mediatek/mt7999/mt7999_eeprom.bin
+}
 
 FILES:${PN} += "${base_libdir}/firmware/mediatek/*"
 
