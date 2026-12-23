@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Rex Lu <rex.lu@mediatek.com>
+Date: Tue, 23 Dec 2026 14:40:00 +0800
+Subject: [PATCH] pseudo_client: Resolve unknown dirfds via /proc/self/fd
+
+base_path() fails hard when a relative path comes in together with a dirfd
+that pseudo has no record of:
+
+  got *at() syscall for unknown directory, fd N
+  unknown base path for fd N, path ...
+  couldn't allocate absolute path for '...'
+
+The caller then gets EFAULT (eg "tar: ./lib/firmware: Cannot mkdir: Bad
+Address"), which breaks do_package's perform_packagecopy (tar | tar) and
+several other packaging tasks.
+
+pseudo cannot know every fd: it may have been opened before the client was
+loaded, through a libc entry point that has no wrapper, or from a raw
+syscall.  Fall back to asking the kernel via /proc/self/fd/N instead of
+giving up, so that *at() calls on such fds resolve to the right path.
+
+Upstream-Status: Inappropriate [local workaround]
+---
+diff --git a/pseudo_client.c b/pseudo_client.c
+index a03d6b1..54d2af5 100644
+--- a/pseudo_client.c
++++ b/pseudo_client.c
+@@ -1506,6 +1506,7 @@ pseudo_client_shutdown(int wait_on_socket) {
+ static char *
+ base_path(int dirfd, const char *path, int leave_last) {
+ 	char *basepath = 0;
++	char *allocated_basepath = 0;
+ 	size_t baselen = 0;
+ 	size_t minlen = 0;
+ 	char *newpath;
+@@ -1528,6 +1529,33 @@ base_path(int dirfd, const char *path, int leave_last) {
+ 				baselen = strlen(basepath);
+ 			} else {
+ 				pseudo_diag("got *at() syscall for unknown directory, fd %d\n", dirfd);
++				/* pseudo does not necessarily know every fd: it may have
++				 * been opened before this process had the client loaded,
++				 * through a libc entry point we do not wrap, or by a raw
++				 * syscall.  Rather than failing the *at() call with EFAULT,
++				 * ask the kernel what the fd points at. */
++				if (dirfd >= 0) {
++					char procfd[64];
++					char linkbuf[PATH_MAX];
++					ssize_t n;
++
++					snprintf(procfd, sizeof(procfd), "/proc/self/fd/%d", dirfd);
++					n = readlink(procfd, linkbuf, sizeof(linkbuf) - 1);
++					if (n > 0) {
++						static const char deleted[] = " (deleted)";
++						size_t dlen = sizeof(deleted) - 1;
++
++						linkbuf[n] = '\0';
++						if ((size_t)n > dlen && !strcmp(linkbuf + n - dlen, deleted))
++							linkbuf[n - dlen] = '\0';
++						allocated_basepath = strdup(linkbuf);
++						basepath = allocated_basepath;
++						if (basepath) {
++							baselen = strlen(basepath);
++							pseudo_debug(PDBGF_PATH, "base_path: resolved unknown fd %d to %s\n", dirfd, basepath);
++						}
++					}
++				}
+ 			}
+ 		} else {
+ 			basepath = pseudo_cwd;
+@@ -1559,6 +1587,7 @@ base_path(int dirfd, const char *path, int leave_last) {
+ 		basepath ? basepath : "<nil>",
+ 		path ? path : "<nil>",
+ 		newpath ? newpath : "<nil>");
++	free(allocated_basepath);
+ 	return newpath;
+ }
+ 

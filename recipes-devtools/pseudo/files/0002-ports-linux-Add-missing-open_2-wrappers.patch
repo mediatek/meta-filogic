@@ -1,0 +1,90 @@
+From bff561c90639a8b79e0d21a04f45497f6406d736 Mon Sep 17 00:00:00 2001
+From: Richard Purdie <richard.purdie@linuxfoundation.org>
+Date: Tue, 21 Apr 2026 22:22:37 +0100
+Subject: [PATCH] ports/linux: Add missing __open_2 / __open64_2 wrappers
+
+pseudo has never wrapped the glibc fortify variants of open().  When a
+program is built with _FORTIFY_SOURCE and passes non-constant/known flags,
+glibc redirects open()/open64() to __open_2()/__open64_2().  Because the
+call bypasses pseudo, the returned fd is never stored in pseudo's
+fd_paths[] table; a later *at() call on that fd (mkdirat(), openat(), ...)
+then fails in base_path() with
+
+  got *at() syscall for unknown directory, fd N
+  unknown base path for fd N, path ...
+  couldn't allocate absolute path for '...'.
+
+and returns EFAULT.  That breaks do_package's perform_packagecopy
+(tar | tar) on fortify-built host tar, e.g.
+
+  tar: ./lib/firmware: Cannot mkdir: Bad address
+
+__open_2 was added upstream by bff561c; __open64_2 is still missing there
+and is the one that triggers on hosts whose tar is built with
+_FILE_OFFSET_BITS=64 (e.g. Ubuntu 22.04).  Wrap both.
+
+Upstream-Status: Backport [bff561c90639a8b79e0d21a04f45497f6406d736]
+
+Context of the wrapfuncs.in hunk is adjusted for pseudo 1.9.0
+(oe-core SRCREV c9670c27ff), which predates upstream 374089f.
+
+Signed-off-by: Richard Purdie <richard.purdie@linuxfoundation.org>
+---
+diff --git a/ports/linux/guts/__open64_2.c b/ports/linux/guts/__open64_2.c
+new file mode 100644
+index 0000000..822ade5
+--- /dev/null
++++ b/ports/linux/guts/__open64_2.c
+@@ -0,0 +1,13 @@
++/*
++ * SPDX-License-Identifier: LGPL-2.1-only
++ *
++ * static int
++ * wrap___open64_2(const char *path, int flags) {
++ *	int rc = -1;
++ */
++
++	rc = wrap_open64(path, flags, 0);
++
++/*	return rc;
++ * }
++ */
+diff --git a/ports/linux/guts/__open_2.c b/ports/linux/guts/__open_2.c
+new file mode 100644
+index 0000000..7e54c8f
+--- /dev/null
++++ b/ports/linux/guts/__open_2.c
+@@ -0,0 +1,15 @@
++/*
++ * Copyright (c) 2026 Richard Purdie
++ *
++ * SPDX-License-Identifier: LGPL-2.1-only
++ *
++ * static int
++ * wrap___open_2(const char *path, int flags) {
++ *	int rc = -1;
++ */
++
++	rc = wrap_open(path, flags, 0);
++
++/*	return rc;
++ * }
++ */
+diff --git a/ports/linux/wrapfuncs.in b/ports/linux/wrapfuncs.in
+index 97b16c2..126068f 100644
+--- a/ports/linux/wrapfuncs.in
++++ b/ports/linux/wrapfuncs.in
+@@ -1,4 +1,5 @@
+ int open(const char *path, int flags, ...{mode_t mode}); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
++int __open_2(const char *path, int flags); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
+ char *get_current_dir_name(void);
+ int __xstat(int ver, const char *path, struct stat *buf);
+ int __lxstat(int ver, const char *path, struct stat *buf); /* flags=AT_SYMLINK_NOFOLLOW */
+@@ -19,6 +20,7 @@ char *canonicalize_file_name(const char *filename);
+ int eaccess(const char *path, int mode);
+ int open64(const char *path, int flags, ...{mode_t mode}); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
+ int openat64(int dirfd, const char *path, int flags, ...{mode_t mode}); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
++int __open64_2(const char *path, int flags); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
+ int __openat64_2(int dirfd, const char *path, int flags); /* flags=flags&O_NOFOLLOW, noignore_path=1 */
+ int creat64(const char *path, mode_t mode);
+ int stat(const char *path, struct stat *buf); /* real_func=pseudo_stat */
